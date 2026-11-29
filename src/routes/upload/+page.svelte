@@ -9,6 +9,7 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Separator } from '$lib/components/ui/separator';
 	import Turnstile from '$lib/components/Turnstile.svelte';
+	import ImageHistogram from '$lib/components/ImageHistogram.svelte';
 	import { showToast } from '$lib/stores/toast';
 	import { t } from '$lib/stores/i18n';
 	import { ArrowLeft, Upload, X } from '@lucide/svelte';
@@ -88,8 +89,13 @@
 
 	async function verifyTsToken(tk) { tsToken = tk; turnstileVerifying = true; try { await verifyTurnstile(tk); turnstileVerified = true; } catch (e) { showToast('人机验证失败', 'error'); turnstileVerified = false; } finally { turnstileVerifying = false; } }
 
-	function handleFileSelect(e) { selectedFiles = [...selectedFiles, ...Array.from(e.target.files || [])]; }
-	function removeFile(i) { selectedFiles = selectedFiles.filter((_, idx) => idx !== i); }
+	let previewUrl = $state('');
+	function updatePreview() {
+		if (previewUrl) URL.revokeObjectURL(previewUrl);
+		previewUrl = selectedFiles[0] ? URL.createObjectURL(selectedFiles[0]) : '';
+	}
+	function handleFileSelect(e) { selectedFiles = [...selectedFiles, ...Array.from(e.target.files || [])]; updatePreview(); }
+	function removeFile(i) { selectedFiles = selectedFiles.filter((_, idx) => idx !== i); updatePreview(); }
 
 	async function handleSubmit(e) {
 		e.preventDefault();
@@ -142,6 +148,13 @@
 						<div class="flex items-center justify-between rounded-lg bg-secondary p-2 text-sm"><span class="truncate">{file.name}</span><Button variant="ghost" size="icon" class="h-7 w-7 shrink-0" onclick={() => removeFile(i)}><X class="h-4 w-4" /></Button></div>
 					{/each}
 				</div>
+				{#if previewUrl}
+					<div class="rounded-xl border p-4">
+						<p class="mb-2 text-sm font-medium">预览与直方图</p>
+						<img src={previewUrl} alt="预览" class="mb-3 max-h-64 rounded-lg border object-contain" />
+						<ImageHistogram src={previewUrl} />
+					</div>
+				{/if}
 			{/if}
 
 			<div class="space-y-4">
