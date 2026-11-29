@@ -10,11 +10,10 @@
 	let isUrgent = $state(false);
 	let turnstileToken = $state('');
 	let submitting = $state(false);
+	let dragOver = $state(false);
 
-	/** @param {Event} e */
-	function onFile(e) {
-		const input = /** @type {HTMLInputElement} */ (e.target);
-		const f = input.files?.[0];
+	/** @param {File | undefined} f */
+	function readScreenshot(f) {
 		if (!f) return;
 		if (!f.type.startsWith('image/')) { showToast('请选择图片文件', 'error'); return; }
 		if (f.size > 4 * 1024 * 1024) { showToast('截图需小于 4MB', 'error'); return; }
@@ -22,6 +21,23 @@
 		reader.onload = () => { screenshot = String(reader.result || ''); };
 		reader.onerror = () => { showToast('读取截图失败', 'error'); };
 		reader.readAsDataURL(f);
+	}
+
+	/** @param {Event} e */
+	function onFile(e) {
+		const input = /** @type {HTMLInputElement} */ (e.target);
+		readScreenshot(input.files?.[0]);
+		input.value = '';
+	}
+
+	/** @param {DragEvent} e */
+	function onDragOver(e) { e.preventDefault(); dragOver = true; }
+	function onDragLeave() { dragOver = false; }
+	/** @param {DragEvent} e */
+	function onDrop(e) {
+		e.preventDefault();
+		dragOver = false;
+		readScreenshot(e.dataTransfer?.files?.[0]);
 	}
 
 	/** @param {string} tk */
@@ -84,9 +100,20 @@
 
 		<div>
 			<label class="mb-1 block text-sm font-medium">问题截图（可选，≤4MB）</label>
-			<input type="file" accept="image/*" onchange={onFile} class="block w-full text-sm" />
+			<div
+				class="rounded-xl border-2 border-dashed p-6 text-center transition-colors {dragOver ? 'border-primary bg-primary/5' : 'hover:border-primary/50'}"
+				ondragover={onDragOver}
+				ondragleave={onDragLeave}
+				ondrop={onDrop}
+			>
+				<p class="text-sm text-muted-foreground">拖放截图到此处，或点击选择文件</p>
+				<input type="file" accept="image/*" onchange={onFile} class="mt-3 block w-full text-sm" />
+			</div>
 			{#if screenshot}
-				<img src={screenshot} alt="截图预览" class="mt-2 max-h-40 rounded-lg border" />
+				<div class="mt-2 flex items-start gap-2">
+					<img src={screenshot} alt="截图预览" class="max-h-40 rounded-lg border" />
+					<button type="button" onclick={() => (screenshot = '')} class="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted">移除</button>
+				</div>
 			{/if}
 		</div>
 
