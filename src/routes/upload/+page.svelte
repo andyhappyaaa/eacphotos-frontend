@@ -43,11 +43,11 @@
 	async function searchAircraft(reg) {
 		adsbLoading = true;
 		try {
-			// 走后端代理（/api/proxy → /api/site/aircraft-lookup），服务端请求 adsbdb 避免浏览器 CORS 限制
+			// 走后端代理（/api/site/aircraft-lookup），服务端请求 AirLabs 避免浏览器 CORS + 保护 API Key
 			const r = await api(`/api/site/aircraft-lookup?reg=${encodeURIComponent(reg)}`, { bypassSession: true, noRedirect: true });
 			const d = await r.json();
-			if (d && d.type) {
-				regSuggestions = [{ registration: reg.toUpperCase(), type: d.type, airline: d.airline || '' }];
+			if (d && (d.type || d.serialNumber)) {
+				regSuggestions = [{ registration: reg.toUpperCase(), type: d.type, airline: d.airline || '', serialNumber: d.serialNumber || '' }];
 				adsbOpen = true;
 			} else {
 				regSuggestions = [];
@@ -66,9 +66,10 @@
 		registration = s.registration;
 		aircraftType = s.type;
 		airline = s.airline;
+		if (s.serialNumber) serialNumber = s.serialNumber;
 		regSuggestions = [];
 		adsbOpen = false;
-		showToast('已填充航司和机型', 'success');
+		showToast(s.serialNumber ? '已填充机型、航司和制造商序列号' : '已填充航司和机型', 'success');
 		setTimeout(() => { selecting = false; }, 100);
 	}
 
@@ -174,7 +175,7 @@
 										{#each regSuggestions as s}
 											<button type="button" class="block w-full px-3 py-2 text-left text-sm transition-colors hover:bg-secondary" onclick={() => selectAircraft(s)}>
 												<span class="font-medium">{s.registration}</span>
-												<span class="text-muted-foreground"> · {s.type}{s.airline ? ' · ' + s.airline : ''}</span>
+												<span class="text-muted-foreground"> · {s.type}{s.airline ? ' · ' + s.airline : ''}{s.serialNumber ? ' · MSN ' + s.serialNumber : ''}</span>
 											</button>
 										{/each}
 									{/if}
