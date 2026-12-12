@@ -8,6 +8,14 @@ declare global {
 		// interface PageState {}
 		// interface Platform {}
 	}
+
+	interface Window {
+		APP_CONFIG?: Record<string, string>;
+		__ENV__?: Record<string, string>;
+		AMap?: any;
+		_AMapSecurityConfig?: { securityJsCode: string };
+		turnstile?: any;
+	}
 }
 
 export {};

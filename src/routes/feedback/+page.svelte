@@ -1,4 +1,5 @@
 <script>
+	import { onMount } from 'svelte';
 	import { api } from '$lib/api';
 	import { showToast } from '$lib/stores/toast';
 	import Turnstile from '$lib/components/Turnstile.svelte';
@@ -43,6 +44,14 @@
 	/** @param {string} tk */
 	function onTsSuccess(tk) { turnstileToken = tk; }
 	function onTsExpired() { turnstileToken = ''; }
+
+	// 读取从悬浮气泡带过来的截图（监听用户截屏后点「反馈」进入）
+	onMount(() => {
+		try {
+			const shot = sessionStorage.getItem('eac_feedback_shot');
+			if (shot) { screenshot = shot; sessionStorage.removeItem('eac_feedback_shot'); }
+		} catch {}
+	});
 
 	async function submit() {
 		if (submitting) return;

@@ -8,6 +8,7 @@
 	import Navbar from '$lib/components/Navbar.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import Announcement from '$lib/components/Announcement.svelte';
+	import FeedbackWidget from '$lib/components/FeedbackWidget.svelte';
 	import { Toaster } from '$lib/components/ui/sonner';
 	import { t } from '$lib/stores/i18n';
 	import { initAnalytics } from '$lib/analytics';
@@ -53,3 +54,4 @@
 	<Footer t={$t} />
 </div>
 <Announcement />
+<FeedbackWidget />

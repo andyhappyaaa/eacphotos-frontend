@@ -18,6 +18,7 @@
     { href: '/dashboard', key: 'nav.dashboard' },
     { href: '/search', key: 'nav.search' },
     { href: '/news', key: 'nav.news' },
+    { href: '/flights', key: 'nav.flights' },
     { href: '/donate', key: 'nav.donate' }
   ];
 

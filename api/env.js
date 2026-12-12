@@ -26,6 +26,9 @@ export default function handler(req, res) {
 		SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY || '',
         // Waline 评论服务端地址（Vercel 部署的 API，不含 /api）
         WALINE_SERVER_URL: process.env.WALINE_SERVER_URL || '',
+        // 高德地图 Web 端 JS API（航班地图用，公开 key + 安全密钥 jscode）
+        AMAP_KEY: (process.env.AMAP_KEY || '').trim(),
+        AMAP_SECURITY_CODE: (process.env.AMAP_SECURITY_CODE || '').trim(),
         // 站点分析（公开 ID）
         GA_MEASUREMENT_ID: (process.env.GA_MEASUREMENT_ID || '').trim(),
         CLARITY_PROJECT_ID: (process.env.CLARITY_PROJECT_ID || '').trim()
