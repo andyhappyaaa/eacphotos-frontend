@@ -40,7 +40,7 @@
   function onTheme() { if (widgetId !== null) doRender(); }
 
   onMount(() => { load(); window.addEventListener('themechange', onTheme); });
-  onDestroy(() => { window.removeEventListener('themechange', onTheme); if (widgetId !== null && window.turnstile) try { window.turnstile.remove(widgetId); } catch(e){} });
+  onDestroy(() => { if (typeof window === 'undefined') return; window.removeEventListener('themechange', onTheme); if (widgetId !== null && window.turnstile) try { window.turnstile.remove(widgetId); } catch(e){} });
 
   if (onReady) onReady({ reset: () => { if (widgetId !== null && window.turnstile) try { window.turnstile.reset(widgetId); } catch(e){} } });
 </script>

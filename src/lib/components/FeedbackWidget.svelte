@@ -56,6 +56,8 @@
 		window.addEventListener('keydown', onKey);
 	});
 	onDestroy(() => {
+		// Svelte 5 SSR 会在 close_render 阶段执行 onDestroy 回调，需防 window 未定义
+		if (typeof window === 'undefined') return;
 		window.removeEventListener('paste', onPaste);
 		window.removeEventListener('keydown', onKey);
 	});

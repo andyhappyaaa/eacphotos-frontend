@@ -46,7 +46,7 @@
 		loadQueue();
 		window.addEventListener('keydown', handleKeydown);
 	});
-	onDestroy(() => window.removeEventListener('keydown', handleKeydown));
+	onDestroy(() => { if (typeof window !== 'undefined') window.removeEventListener('keydown', handleKeydown); });
 
 	async function loadQueue() {
 		loading = true;
