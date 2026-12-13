@@ -1,4 +1,5 @@
 <script>
+	import { onMount } from 'svelte';
 	import { api } from '$lib/api';
 	import { t } from '$lib/stores/i18n';
 	import FlightMap from '$lib/components/FlightMap.svelte';
@@ -102,8 +103,8 @@
 		else if (id === 'fleet') loadAirlines();
 	}
 
-	// 初始加载
-	loadFlights();
+	// 初始加载（仅在浏览器端执行，SSR 不调 fetch）
+	onMount(() => { loadFlights(); });
 
 	/** @param {any} v @param {string} [unit] */
 	function fmt(v, unit = '') {
