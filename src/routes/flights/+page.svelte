@@ -9,6 +9,7 @@
 	import FlightDetail from '$lib/components/FlightDetail.svelte';
 	import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
+	import Turnstile from '$lib/components/Turnstile.svelte';
 
 	let activeTab = $state('map');
 	let loading = $state(false);
@@ -29,6 +30,9 @@
 	let showConfirm = $state(false);
 	let confirmInfo = $state(null); // { cost, platformRemaining, resolve }
 	let platformQueryRemaining = $state(null);
+	let platformQueryFreeRemaining = $state(null);
+	let mapToken = $state('');
+	let showMapCaptcha = $state(false);
 
 	// 详情弹窗
 	let detailFlight = $state(null);
@@ -61,10 +65,25 @@
 	async function loadFlights() {
 		loading = true; error = '';
 		try {
-			const d = await flightsQuery('/api/flights/flights?limit=100', { noRedirect: true });
+			let p = '/api/flights/flights?limit=100';
+			if (mapToken) p += '&cf_turnstile=' + encodeURIComponent(mapToken);
+			const d = await flightsQuery(p, { noRedirect: true });
 			flights = unwrap(d);
 		} catch (e) { if (!e?.cancelled) error = e instanceof Error ? e.message : 'failed'; }
-		finally { loading = false; }
+		finally { loading = false; mapToken = ''; }
+	}
+
+	function ensureMap() {
+		if (loggedIn()) { showMapCaptcha = false; loadFlights(); return; }
+		if (!mapToken) { showMapCaptcha = true; return; }
+		showMapCaptcha = false;
+		loadFlights();
+	}
+
+	function onCaptchaSuccess(tk) {
+		mapToken = tk;
+		showMapCaptcha = false;
+		loadFlights();
 	}
 
 	async function loadDelays() {
@@ -80,7 +99,10 @@
 		try {
 			const r = await api('/api/quota');
 			const d = await r.json();
-			if (r.ok) platformQueryRemaining = d?.query?.platformRemaining ?? null;
+			if (r.ok) {
+				platformQueryRemaining = d?.query?.platformRemaining ?? null;
+				platformQueryFreeRemaining = d?.query?.platformFreeRemaining ?? null;
+			}
 		} catch { /* ignore */ }
 	}
 
@@ -100,7 +122,8 @@
 		if (id !== 'map' && !loggedIn()) { showLogin = true; return; }
 		activeTab = id;
 		error = '';
-		if (id === 'map' || id === 'list') loadFlights();
+		if (id === 'map') ensureMap();
+		else if (id === 'list') loadFlights();
 		else if (id === 'delays') loadDelays();
 	}
 
@@ -159,7 +182,7 @@
 		}));
 		await waitForAuth();
 		loadTracked();
-		loadFlights();
+		ensureMap();
 		loadQueryQuota();
 	});
 
@@ -177,7 +200,7 @@
 		<h1 class="text-3xl font-bold tracking-tight">{$t('flights.title')}</h1>
 		<p class="mt-2 text-muted-foreground">{$t('flights.subtitle')}</p>
 		{#if platformQueryRemaining !== null}
-			<p class="mt-2 text-xs text-muted-foreground">全平台本月剩余查询 {platformQueryRemaining.toLocaleString()} 次 · 每人每月前 50 次免费</p>
+			<p class="mt-2 text-xs text-muted-foreground">全平台本月剩余 {platformQueryRemaining.toLocaleString()} 次 · 免费池剩余 {platformQueryFreeRemaining?.toLocaleString() ?? 0} 次 · 每人每月前 10 次免费，之后 5 豆/次</p>
 		{/if}
 	</div>
 
@@ -199,8 +222,15 @@
 	{:else}
 		<!-- 航班地图 -->
 		{#if activeTab === 'map'}
-			<FlightMap flights={flights} />
-			<div class="mt-3 text-center text-xs text-muted-foreground">{$t('flights.live')} · {flights.length} 架</div>
+			{#if showMapCaptcha}
+				<div class="mx-auto max-w-md rounded-xl border p-6">
+					<p class="mb-3 text-center text-sm text-muted-foreground">查看航班地图需完成人机验证</p>
+					<Turnstile onSuccess={onCaptchaSuccess} />
+				</div>
+			{:else}
+				<FlightMap flights={flights} />
+				<div class="mt-3 text-center text-xs text-muted-foreground">{$t('flights.live')} · {flights.length} 架</div>
+			{/if}
 
 		<!-- 航班列表 -->
 		{:else if activeTab === 'list'}
