@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api } from '$lib/api';
 	import { showToast } from '$lib/stores/toast';
+	import { requireAuth } from '$lib/auth-guard';
 	import Turnstile from '$lib/components/Turnstile.svelte';
 
 	let type = $state('ticket'); // 'ticket' | 'feedback'
@@ -47,6 +48,7 @@
 
 	// 读取从悬浮气泡带过来的截图（监听用户截屏后点「反馈」进入）
 	onMount(() => {
+		requireAuth();
 		try {
 			const shot = sessionStorage.getItem('eac_feedback_shot');
 			if (shot) { screenshot = shot; sessionStorage.removeItem('eac_feedback_shot'); }

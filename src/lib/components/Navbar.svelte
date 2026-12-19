@@ -72,6 +72,7 @@
           <Avatar class="h-7 w-7"><AvatarImage src={$currentUser.avatar} alt="" /><AvatarFallback class="text-xs">{$currentUser.username?.[0]?.toUpperCase() || 'U'}</AvatarFallback></Avatar>
           <span>{$currentUser.username}</span>
         </Button>
+        <Button variant="ghost" class="h-8 gap-1.5 rounded-full px-2 text-sm" href="/wallet">💰 钱包</Button>
         <Button variant="ghost" size="icon" class="h-8 w-8 text-muted-foreground hover:text-destructive" onclick={logout} title="退出">⏻</Button>
       {:else}
         <Button variant="outline" size="sm" href="/login">{tVal('nav.login')}</Button>
@@ -97,6 +98,7 @@
           <div><p class="text-sm font-medium">{$currentUser.username}</p><p class="text-xs text-muted-foreground">{$currentUser.email}</p></div>
         </div>
         <button class="mb-1 w-full rounded-lg px-3 py-2 text-left text-sm text-muted-foreground hover:bg-secondary" onclick={() => go('/profile')}>个人主页</button>
+        <button class="mb-1 w-full rounded-lg px-3 py-2 text-left text-sm text-muted-foreground hover:bg-secondary" onclick={() => go('/wallet')}>💰 钱包</button>
         <button class="w-full rounded-lg px-3 py-2 text-left text-sm text-destructive hover:bg-secondary" onclick={logout}>退出登录</button>
       {:else}
         <Button class="mb-2 w-full" onclick={() => go('/login')}>{tVal('nav.login')}</Button>
