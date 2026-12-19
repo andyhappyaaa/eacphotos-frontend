@@ -1,6 +1,7 @@
 <script>
 	import { onDestroy } from 'svelte';
 	import { api } from '$lib/api';
+	import { flightsQuery } from '$lib/flights';
 	import { lang } from '$lib/stores/i18n';
 	import { loadAmapScript } from '$lib/amap';
 
@@ -80,9 +81,7 @@
 		if (!q) return;
 		loading = true; error = ''; info = null; photos = [];
 		try {
-			const r = await api(`/api/flights/info?${q}`, { bypassSession: true, noRedirect: true });
-			const d = await r.json();
-			if (!r.ok) throw new Error(d?.error || 'failed');
+			const d = await flightsQuery(`/api/flights/info?${q}`, { noRedirect: true });
 			info = d;
 			const reg = d?.aircraft?.reg_number || d?.flight?.reg_number || flight?.reg_number;
 			if (reg) {

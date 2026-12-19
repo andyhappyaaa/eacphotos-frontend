@@ -2,6 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { api } from '$lib/api';
+	import { flightsQuery, setConfirmHandler } from '$lib/flights';
 	import { t } from '$lib/stores/i18n';
 	import { isLoggedIn, isReviewer, waitForAuth } from '$lib/stores/auth';
 	import FlightMap from '$lib/components/FlightMap.svelte';
@@ -23,6 +24,11 @@
 
 	// 登录门控
 	let showLogin = $state(false);
+
+	// 扣豆确认
+	let showConfirm = $state(false);
+	let confirmInfo = $state(null); // { cost, platformRemaining, resolve }
+	let platformQueryRemaining = $state(null);
 
 	// 详情弹窗
 	let detailFlight = $state(null);
@@ -55,24 +61,31 @@
 	async function loadFlights() {
 		loading = true; error = '';
 		try {
-			const r = await api('/api/flights/flights?limit=100', { bypassSession: true, noRedirect: true });
-			const d = await r.json();
-			if (!r.ok) throw new Error(d?.error || 'failed');
+			const d = await flightsQuery('/api/flights/flights?limit=100', { noRedirect: true });
 			flights = unwrap(d);
-		} catch (e) { error = e instanceof Error ? e.message : 'failed'; }
+		} catch (e) { if (!e?.cancelled) error = e instanceof Error ? e.message : 'failed'; }
 		finally { loading = false; }
 	}
 
 	async function loadDelays() {
 		loading = true; error = '';
 		try {
-			const r = await api('/api/flights/delays?delay=30&type=departures', { bypassSession: true, noRedirect: true });
-			const d = await r.json();
-			if (!r.ok) throw new Error(d?.error || 'failed');
+			const d = await flightsQuery('/api/flights/delays?delay=30&type=departures', { noRedirect: true });
 			delays = unwrap(d);
-		} catch (e) { error = e instanceof Error ? e.message : 'failed'; }
+		} catch (e) { if (!e?.cancelled) error = e instanceof Error ? e.message : 'failed'; }
 		finally { loading = false; }
 	}
+
+	async function loadQueryQuota() {
+		try {
+			const r = await api('/api/quota');
+			const d = await r.json();
+			if (r.ok) platformQueryRemaining = d?.query?.platformRemaining ?? null;
+		} catch { /* ignore */ }
+	}
+
+	function confirmYes() { showConfirm = false; confirmInfo?.resolve(true); }
+	function confirmNo() { showConfirm = false; confirmInfo?.resolve(false); }
 
 	function searchInfo() {
 		const q = infoInput.trim().toUpperCase();
@@ -124,8 +137,7 @@
 	async function pollTracked() {
 		for (const key of Object.keys(tracked)) {
 			try {
-				const r = await api(`/api/flights/flight?flight_iata=${encodeURIComponent(key)}`, { bypassSession: true, noRedirect: true });
-				const d = await r.json();
+				const d = await flightsQuery(`/api/flights/flight?flight_iata=${encodeURIComponent(key)}`, { noRedirect: true });
 				const list = unwrap(d);
 				const cur = list[0];
 				if (!cur) continue;
@@ -141,9 +153,14 @@
 	}
 
 	onMount(async () => {
+		setConfirmHandler((cost, platformRemaining) => new Promise((resolve) => {
+			confirmInfo = { cost, platformRemaining, resolve };
+			showConfirm = true;
+		}));
 		await waitForAuth();
 		loadTracked();
 		loadFlights();
+		loadQueryQuota();
 	});
 
 	onDestroy(() => { if (trackTimer) clearInterval(trackTimer); });
@@ -159,6 +176,9 @@
 	<div class="mb-8 text-center">
 		<h1 class="text-3xl font-bold tracking-tight">{$t('flights.title')}</h1>
 		<p class="mt-2 text-muted-foreground">{$t('flights.subtitle')}</p>
+		{#if platformQueryRemaining !== null}
+			<p class="mt-2 text-xs text-muted-foreground">全平台本月剩余查询 {platformQueryRemaining.toLocaleString()} 次 · 每人每月前 50 次免费</p>
+		{/if}
 	</div>
 
 	<!-- 标签页 -->
@@ -317,6 +337,20 @@
 		</DialogHeader>
 		<div class="mt-2 flex flex-col gap-2">
 			<Button href={'/login?redirect=' + encodeURIComponent('/flights')} class="w-full">通过 OAuth 登录 eac 账号</Button>
+		</div>
+	</DialogContent>
+</Dialog>
+
+<!-- 扣豆确认弹窗 -->
+<Dialog bind:open={showConfirm}>
+	<DialogContent class="max-w-[400px]">
+		<DialogHeader>
+			<DialogTitle>本次查询将扣豆</DialogTitle>
+			<DialogDescription>本次查询将扣除 {confirmInfo?.cost ?? 5} 豆，全平台本月剩余 {confirmInfo?.platformRemaining ?? 0} 次</DialogDescription>
+		</DialogHeader>
+		<div class="mt-2 flex gap-2">
+			<Button variant="outline" class="flex-1" onclick={confirmNo}>取消</Button>
+			<Button class="flex-1" onclick={confirmYes}>确认扣豆</Button>
 		</div>
 	</DialogContent>
 </Dialog>

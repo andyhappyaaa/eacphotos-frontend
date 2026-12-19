@@ -25,6 +25,7 @@
 					<li><a href="https://docs.eacof.org/terms/" class="text-muted-foreground transition-colors hover:text-foreground">服务条款</a></li>
 					<li><a href="https://docs.eacof.org/privacy/" class="text-muted-foreground transition-colors hover:text-foreground">隐私政策</a></li>
 					<li><a href="/upload" class="text-muted-foreground transition-colors hover:text-foreground">上传规则</a></li>
+						<li><a href="/quota" class="text-muted-foreground transition-colors hover:text-foreground">上传配额</a></li>
 				</ul>
 			</div>
 			<div>
