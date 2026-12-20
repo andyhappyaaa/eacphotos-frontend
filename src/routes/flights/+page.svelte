@@ -10,6 +10,7 @@
 	import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import Turnstile from '$lib/components/Turnstile.svelte';
+	import { openLoginPopup } from '$lib/popup-login';
 
 	let activeTab = $state('map');
 	let loading = $state(false);
@@ -366,7 +367,7 @@
 			<DialogDescription>登录 eac 账号后即可查看航班列表、延误、信息与跟踪</DialogDescription>
 		</DialogHeader>
 		<div class="mt-2 flex flex-col gap-2">
-			<Button href={'/login?redirect=' + encodeURIComponent('/flights')} class="w-full">通过 OAuth 登录 eac 账号</Button>
+			<Button onclick={() => { showLogin = false; openLoginPopup('/flights'); }} class="w-full">通过 OAuth 登录 eac 账号</Button>
 		</div>
 	</DialogContent>
 </Dialog>

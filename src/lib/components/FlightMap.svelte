@@ -28,11 +28,11 @@
 
 	// 颜色分带：地面/落地 → 灰；低空 → 琥珀；高空 → 蓝→紫→粉
 	const BANDS = [
-		{ color: '#94a3b8', match: (f) => ['landed', 'scheduled', 'cancelled', 'unknown'].includes(String(f.status || '').toLowerCase()) },
-		{ color: '#f59e0b', match: (f) => Number(f.alt || 0) < 1000 },
-		{ color: '#38bdf8', match: (f) => Number(f.alt || 0) < 6000 },
-		{ color: '#818cf8', match: (f) => Number(f.alt || 0) < 11000 },
-		{ color: '#f472b6', match: () => true }
+		{ color: '#94a3b8', label: '地面/落地', match: (f) => ['landed', 'scheduled', 'cancelled', 'unknown'].includes(String(f.status || '').toLowerCase()) },
+		{ color: '#f59e0b', label: '<1000m', match: (f) => Number(f.alt || 0) < 1000 },
+		{ color: '#38bdf8', label: '1000–6000m', match: (f) => Number(f.alt || 0) < 6000 },
+		{ color: '#818cf8', label: '6000–11000m', match: (f) => Number(f.alt || 0) < 11000 },
+		{ color: '#f472b6', label: '≥11000m', match: () => true }
 	];
 
 	// 生成带颜色的飞机纹理（白色填充改为颜色 + 深色描边）
@@ -152,6 +152,15 @@
 			<span class="rounded bg-background/80 px-3 py-1.5 text-sm text-muted-foreground">地图加载中…</span>
 		</div>
 	{/if}
+</div>
+
+<!-- 颜色图例（按高度/地面状态） -->
+<div class="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+	{#each BANDS as band}
+		<span class="inline-flex items-center gap-1">
+			<span class="h-2.5 w-2.5 rounded-full" style="background:{band.color}"></span>{band.label}
+		</span>
+	{/each}
 </div>
 
 <Dialog bind:open={showDetail}>

@@ -33,6 +33,10 @@
         return '';
       })();
       if (returnTo) sessionStorage.setItem('oauth_return_to', returnTo);
+      // 弹窗登录模式：登录成功后由回调关闭弹窗并通知主窗口
+      if (new URLSearchParams(window.location.search).get('popup') === '1') {
+        sessionStorage.setItem('oauth_popup', '1');
+      }
 
       const supabaseUrl = (window.APP_CONFIG?.SUPABASE_URL || '').replace(/\/$/, '');
       const clientId = window.APP_CONFIG?.OAUTH_CLIENT_ID || '';

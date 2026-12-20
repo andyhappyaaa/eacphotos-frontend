@@ -6,6 +6,7 @@
 	import { isLoggedIn } from '$lib/stores/auth';
 	import { loadAmapScript } from '$lib/amap';
 	import { Button } from '$lib/components/ui/button';
+	import { openLoginPopup } from '$lib/popup-login';
 
 	/** @type {{ flight?: Record<string, any> | null }} */
 	let { flight = null } = $props();
@@ -130,7 +131,7 @@
 {#if !$isLoggedIn}
 	<div class="flex flex-col items-center gap-3 py-8 text-center">
 		<p class="text-sm text-muted-foreground">登录后查看航班详情、同机照片与航线地图</p>
-		<Button href={'/login?redirect=' + encodeURIComponent('/flights')} class="w-full">通过 OAuth 登录 eac 账号</Button>
+		<Button onclick={() => openLoginPopup('/flights')} class="w-full">通过 OAuth 登录 eac 账号</Button>
 	</div>
 {:else if loading}
 	<div class="py-6 text-center text-sm text-muted-foreground">加载航班详情…</div>
