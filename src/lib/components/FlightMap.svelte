@@ -1,7 +1,7 @@
 <script>
 	import { onMount, onDestroy } from 'svelte';
-	import { loadMapLibre } from '$lib/map/maplibre';
-	import { makePlaneSDF } from '$lib/map/sdf';
+	import { loadAmapScript } from '$lib/amap';
+	import { loadLocaScript } from '$lib/loca';
 	import FlightDetail from './FlightDetail.svelte';
 	import { Dialog, DialogContent, DialogHeader, DialogTitle } from '$lib/components/ui/dialog';
 
@@ -15,240 +15,129 @@
 	let selected = $state(null);
 	let showDetail = $state(false);
 
+	/** @type {any} */
 	let map = null;
-	let maplibregl = null;
-	let disposed = false;
-	/** @type {Map<string, any> | null} */
-	let prevById = null;
-	let updateTimer = 0;
-	let lastUpdate = 0;
+	/** @type {any} */
+	let loca = null;
+	/** @type {any[]} */
+	let layers = [];
 
-	// ── 数据模型（GeoJSON + 稳定 id，供 updateData 增量） ──
-	function featureId(f) {
-		return f.hex || f.reg_number || f.flight_icao || f.flight_iata || (f.lat + ':' + f.lng);
+	// 俯视飞机（机头朝上 = 正北），Loca ScatterLayer 的 rotation 以正北为起点顺时针旋转
+	const PLANE_PATH =
+		'M32 2 C34 2 35.5 6 35.5 12 L36.5 24 L61 39 L61 43 L36 35 L35.5 50 L46 56 L46 59 L32 55 L18 59 L18 56 L28.5 50 L28 35 L3 43 L3 39 L27.5 24 L28.5 12 C28.5 6 30 2 32 2 Z';
+
+	// 颜色分带：地面/落地 → 灰；低空 → 琥珀；高空 → 蓝→紫→粉
+	const BANDS = [
+		{ color: '#94a3b8', match: (f) => ['landed', 'scheduled', 'cancelled', 'unknown'].includes(String(f.status || '').toLowerCase()) },
+		{ color: '#f59e0b', match: (f) => Number(f.alt || 0) < 1000 },
+		{ color: '#38bdf8', match: (f) => Number(f.alt || 0) < 6000 },
+		{ color: '#818cf8', match: (f) => Number(f.alt || 0) < 11000 },
+		{ color: '#f472b6', match: () => true }
+	];
+
+	// 生成带颜色的飞机纹理（白色填充改为颜色 + 深色描边）
+	function planeTexture(color) {
+		const c = document.createElement('canvas');
+		c.width = 64;
+		c.height = 64;
+		const ctx = c.getContext('2d');
+		if (!ctx) return null;
+		const p = new Path2D(PLANE_PATH);
+		ctx.fillStyle = color;
+		ctx.strokeStyle = '#0b1220';
+		ctx.lineWidth = 3;
+		ctx.lineJoin = 'round';
+		ctx.fill(p);
+		ctx.stroke(p);
+		return c;
 	}
-	function toProps(f) {
-		return {
-			dir: Number(f.dir) || 0,
-			alt: Number(f.alt) || 0,
-			speed: Number(f.speed) || 0,
-			status: String(f.status || ''),
-			flight_iata: String(f.flight_iata || ''),
-			flight_icao: String(f.flight_icao || ''),
-			dep_iata: String(f.dep_iata || ''),
-			arr_iata: String(f.arr_iata || ''),
-			reg_number: String(f.reg_number || ''),
-			airline_iata: String(f.airline_iata || ''),
-			aircraft_icao: String(f.aircraft_icao || '')
-		};
-	}
+
 	function toFeature(f) {
 		const lat = Number(f.lat);
 		const lng = Number(f.lng);
 		if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 		return {
 			type: 'Feature',
-			id: featureId(f),
-			properties: toProps(f),
+			properties: {
+				dir: Number(f.dir) || 0,
+				alt: Number(f.alt) || 0,
+				status: String(f.status || ''),
+				flight_iata: String(f.flight_iata || ''),
+				flight_icao: String(f.flight_icao || ''),
+				dep_iata: String(f.dep_iata || ''),
+				arr_iata: String(f.arr_iata || ''),
+				reg_number: String(f.reg_number || ''),
+				aircraft_icao: String(f.aircraft_icao || '')
+			},
 			geometry: { type: 'Point', coordinates: [lng, lat] }
 		};
 	}
-	function signature(feat) {
-		const c = feat.geometry.coordinates;
-		const p = feat.properties;
-		return c[0] + ':' + c[1] + '|' + p.dir + '|' + p.alt + '|' + p.speed + '|' + p.status;
-	}
-	function propsToDiff(props) {
-		return Object.keys(props).map((k) => ({ key: k, value: props[k] }));
-	}
 
-	function graticule() {
-		const lines = [];
-		for (let lng = -180; lng <= 180; lng += 20) lines.push([[lng, -85], [lng, 85]]);
-		for (let lat = -80; lat <= 80; lat += 20) lines.push([[-180, lat], [180, lat]]);
-		return { type: 'Feature', geometry: { type: 'MultiLineString', coordinates: lines } };
-	}
+	function rebuild() {
+		if (!loca || !map || !window.Loca) return;
 
-	// 飞机颜色：地面/已落地 → 灰/琥珀；空中按高度渐变（SDF icon-color）
-	const ALT_COLOR = [
-		'case',
-		['in', ['get', 'status'], ['literal', ['landed', 'scheduled', 'cancelled', 'unknown']]], '#94a3b8',
-		['<', ['coalesce', ['get', 'alt'], 0], 1000], '#f59e0b',
-		['interpolate', ['linear'], ['coalesce', ['get', 'alt'], 0],
-			1000, '#38bdf8',
-			6000, '#818cf8',
-			11000, '#f472b6'
-		]
-	];
+		// 清理旧图层
+		layers.forEach((l) => { try { loca.remove(l); } catch {} try { l.destroy?.(); } catch {} });
+		layers = [];
 
-	function buildStyle() {
-		return {
-			version: 8,
-			sources: {
-				graticule: { type: 'geojson', data: graticule() },
-				planes: {
-					type: 'geojson',
-					data: { type: 'FeatureCollection', features: [] },
-					cluster: true,
-					clusterRadius: 45,
-					clusterMaxZoom: 9
-				}
-			},
-			layers: [
-				{ id: 'background', type: 'background', paint: { 'background-color': '#0b1220' } },
-				{ id: 'graticule', type: 'line', source: 'graticule', paint: { 'line-color': '#1e293b', 'line-width': 0.6 } },
-				// 聚合圈（circle 图层，按点数量分级）
-				{
-					id: 'cluster-circle',
-					type: 'circle',
-					source: 'planes',
-					filter: ['has', 'point_count'],
-					paint: {
-						'circle-color': ['step', ['get', 'point_count'], '#2563eb', 10, '#6366f1', 50, '#a855f7', 200, '#ec4899'],
-						'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24, 200, 30],
-						'circle-stroke-color': '#0b1220',
-						'circle-stroke-width': 2,
-						'circle-opacity': 0.9
-					}
-				},
-				// 飞机（未聚合，SDF symbol 图层）
-				{
-					id: 'plane-symbol',
-					type: 'symbol',
-					source: 'planes',
-					filter: ['!', ['has', 'point_count']],
-					layout: {
-						'icon-image': 'plane',
-						'icon-rotate': ['coalesce', ['get', 'dir'], 0],
-						'icon-rotation-alignment': 'map',
-						'icon-allow-overlap': false,
-						'icon-ignore-placement': false,
-						// 随 zoom 调整大小，避免满屏糊成一团
-						'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 4, 0.55, 7, 0.75, 10, 0.95, 14, 1.15]
-					},
-					paint: {
-						'icon-color': ALT_COLOR,
-						'icon-halo-color': '#0b1220',
-						'icon-halo-width': 2,
-						'icon-opacity': 0.95
-					}
-				}
-			]
-		};
-	}
-
-	function applyDynamicDpr() {
-		if (!map) return;
-		const base = window.devicePixelRatio || 1;
-		let target = Math.min(base, 2);
-		if (flights.length > 300) target = 1;
-		else if (flights.length > 150) target = 1.5;
-		try { if (typeof map.setPixelRatio === 'function') map.setPixelRatio(target); } catch {}
-	}
-
-	// flights 变化 → 节流（≥2s）+ updateData 增量更新
-	function applyData(list) {
-		const src = map && map.getSource('planes');
-		if (!src) return;
-		const newById = new Map();
-		for (const f of list) {
+		// 按颜色分带拆分数据（每个带一个图层 + 一个预着色纹理）
+		const byBand = BANDS.map(() => []);
+		for (const f of flights) {
 			const feat = toFeature(f);
-			if (feat) newById.set(feat.id, feat);
+			if (!feat) continue;
+			const idx = BANDS.findIndex((b) => b.match(f));
+			if (idx >= 0) byBand[idx].push(feat);
 		}
-		const fc = () => ({ type: 'FeatureCollection', features: [...newById.values()] });
-		try {
-			if (!prevById || prevById.size === 0) {
-				src.setData(fc()).catch(() => {});
-				prevById = newById;
-				return;
-			}
-			const remove = [];
-			const add = [];
-			const update = [];
-			for (const id of prevById.keys()) if (!newById.has(id)) remove.push(id);
-			for (const [id, feat] of newById) {
-				if (!prevById.has(id)) { add.push(feat); continue; }
-				const old = prevById.get(id);
-				if (signature(old) !== signature(feat)) {
-					update.push({ id, newGeometry: feat.geometry, addOrUpdateProperties: propsToDiff(feat.properties) });
-				}
-			}
-			if (!remove.length && !add.length && !update.length) return;
-			src.updateData({ remove, add, update }).catch(() => { src.setData(fc()).catch(() => {}); });
-		} catch {
-			src.setData(fc()).catch(() => {});
-		}
-		prevById = newById;
-	}
 
-	function scheduleUpdate() {
-		if (updateTimer) return;
-		const wait = Math.max(0, 2000 - (performance.now() - lastUpdate));
-		updateTimer = window.setTimeout(() => {
-			updateTimer = 0;
-			lastUpdate = performance.now();
-			applyData(flights);
-			applyDynamicDpr();
-		}, wait);
-	}
-
-	$effect(() => {
-		flights;
-		if (map && ready) scheduleUpdate();
-	});
-
-	async function init() {
-		if (!containerEl) return;
-		try {
-			maplibregl = await loadMapLibre();
-			if (!maplibregl || disposed) return;
-			const sdf = makePlaneSDF(80, 16);
-			if (!sdf) { error = '飞机图标生成失败'; return; }
-
-			map = new maplibregl.Map({
-				container: containerEl,
-				style: buildStyle(),
-				center: [20, 20],
-				zoom: 1.2,
-				minZoom: 1,
-				maxZoom: 16,
-				pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-				attributionControl: false
+		BANDS.forEach((band, i) => {
+			if (!byBand[i].length) return;
+			const texture = planeTexture(band.color);
+			if (!texture) return;
+			const layer = new window.Loca.ScatterLayer({ zIndex: 110, opacity: 0.95, zooms: [1, 22] });
+			layer.setSource(new window.Loca.GeoJSONSource({ data: { type: 'FeatureCollection', features: byBand[i] } }));
+			layer.setStyle({
+				unit: 'px',
+				size: [18, 18],
+				texture,
+				rotation: (feature) => Number(feature && feature.properties && feature.properties.dir) || 0
 			});
-			map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-
-			map.on('load', () => {
-				if (disposed) return;
-				map.addImage('plane', sdf, { sdf: true, pixelRatio: 2 });
-				ready = true;
-				applyDynamicDpr();
-			});
-			map.on('click', 'plane-symbol', (e) => {
-				const f = e.features && e.features[0];
+			layer.on('click', (e) => {
+				const f = e && e.feature;
 				if (f && f.properties) { selected = f.properties; showDetail = true; }
 			});
-			map.on('click', 'cluster-circle', async (e) => {
-				const f = e.features && e.features[0];
-				if (!f) return;
-				try {
-					const src = map.getSource('planes');
-					const zoom = await src.getClusterExpansionZoom(f.properties.cluster_id);
-					map.easeTo({ center: f.geometry.coordinates, zoom: Math.min(zoom, 14) });
-				} catch {}
-			});
-			map.on('mouseenter', 'plane-symbol', () => { map.getCanvas().style.cursor = 'pointer'; });
-			map.on('mouseleave', 'plane-symbol', () => { map.getCanvas().style.cursor = ''; });
-		} catch (e) {
-			error = e instanceof Error ? e.message : '地图加载失败';
-		}
+			loca.add(layer);
+			layers.push(layer);
+		});
+
+		try { loca.animate(); } catch {}
 	}
 
-	onMount(init);
+	onMount(async () => {
+		if (!containerEl) return;
+		if (!window.APP_CONFIG?.AMAP_KEY) { error = '未配置高德地图 Key，地图暂不可用'; return; }
+		try {
+			await loadAmapScript();
+			await loadLocaScript();
+			await new Promise((r) => setTimeout(r, 0));
+			map = new window.AMap.Map(containerEl, { zoom: 3, center: [20, 0], viewMode: '2D' });
+			loca = new window.Loca.Container({ map });
+			ready = true;
+			rebuild();
+		} catch (e) {
+			error = e instanceof Error ? (e.message === 'no-key' ? '未配置高德地图 Key' : e.message) : '地图加载失败';
+		}
+	});
+
+	// flights 更新时重建（数据量不大，重建足够快；避免 DOM 节点爆炸）
+	$effect(() => {
+		flights;
+		if (ready && loca) rebuild();
+	});
 
 	onDestroy(() => {
-		disposed = true;
-		if (updateTimer) clearTimeout(updateTimer);
-		try { map?.remove?.(); } catch {}
+		try { loca?.destroy?.(); } catch {}
+		try { map?.destroy?.(); } catch {}
+		loca = null;
 		map = null;
 	});
 </script>
