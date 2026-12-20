@@ -3,7 +3,9 @@
 	import { api } from '$lib/api';
 	import { flightsQuery } from '$lib/flights';
 	import { lang } from '$lib/stores/i18n';
+	import { isLoggedIn } from '$lib/stores/auth';
 	import { loadAmapScript } from '$lib/amap';
+	import { Button } from '$lib/components/ui/button';
 
 	/** @type {{ flight?: Record<string, any> | null }} */
 	let { flight = null } = $props();
@@ -78,7 +80,7 @@
 
 	async function load() {
 		const q = buildQuery(flight);
-		if (!q) return;
+		if (!q || !$isLoggedIn) { loading = false; return; }
 		loading = true; error = ''; info = null; photos = [];
 		try {
 			const d = await flightsQuery(`/api/flights/info?${q}`, { noRedirect: true });
@@ -125,7 +127,12 @@
 	onDestroy(() => { try { routeMap?.destroy?.(); } catch {} routeMap = null; });
 </script>
 
-{#if loading}
+{#if !$isLoggedIn}
+	<div class="flex flex-col items-center gap-3 py-8 text-center">
+		<p class="text-sm text-muted-foreground">登录后查看航班详情、同机照片与航线地图</p>
+		<Button href={'/login?redirect=' + encodeURIComponent('/flights')} class="w-full">通过 OAuth 登录 eac 账号</Button>
+	</div>
+{:else if loading}
 	<div class="py-6 text-center text-sm text-muted-foreground">加载航班详情…</div>
 {:else if error}
 	<div class="py-6 text-center text-sm text-destructive">加载失败：{error}</div>

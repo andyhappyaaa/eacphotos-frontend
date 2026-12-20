@@ -99,11 +99,10 @@
 				unit: 'px',
 				size: [18, 18],
 				texture,
-				rotation: (feature) => Number(feature && feature.properties && feature.properties.dir) || 0
+				rotation: (index, feature) => Number(feature && feature.properties && feature.properties.dir) || 0
 			});
-			layer.on('click', (e) => {
-				const f = e && e.feature;
-				if (f && f.properties) { selected = f.properties; showDetail = true; }
+			layer.on('click', (feature) => {
+				if (feature && feature.properties) { selected = feature.properties; showDetail = true; }
 			});
 			loca.add(layer);
 			layers.push(layer);
