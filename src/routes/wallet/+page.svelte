@@ -26,6 +26,15 @@
 		finally { loading = false; }
 	}
 
+	async function onCheckoutComplete(res) {
+		try {
+			const r = await api('/api/wallet/verify', { method: 'POST', body: JSON.stringify({ checkoutId: res?.checkoutId }) });
+			const d = await r.json();
+			if (d?.ok) { showToast('充值成功，已入账 5000 豆', 'success'); load(); }
+			else { showToast('支付确认中，请稍后刷新查看余额', 'error'); load(); }
+		} catch { showToast('支付确认失败，请稍后刷新', 'error'); }
+	}
+
 	async function recharge() {
 		if (charging) return;
 		charging = true;
@@ -33,8 +42,11 @@
 			const r = await api('/api/wallet/create-checkout', { method: 'POST', body: '{}' });
 			const d = await r.json();
 			if (!r.ok) throw new Error(d?.error || '创建充值失败');
-			window.location.href = d.checkoutUrl;
-		} catch (e) { showToast(e instanceof Error ? e.message : '创建充值失败', 'error'); charging = false; }
+			// 嵌入式结账（同页弹窗，不跳转）
+			const { openCheckout } = await import('@creem_io/svelte');
+			openCheckout({ checkoutUrl: d.checkoutUrl, onComplete: onCheckoutComplete });
+		} catch (e) { showToast(e instanceof Error ? e.message : '创建充值失败', 'error'); }
+		finally { charging = false; }
 	}
 
 	/** @param {any} ts */

@@ -101,8 +101,13 @@
 				texture,
 				rotation: (index, feature) => Number(feature && feature.properties && feature.properties.dir) || 0
 			});
-			layer.on('click', (feature) => {
-				if (feature && feature.properties) { selected = feature.properties; showDetail = true; }
+			layer.on('click', (a, b) => {
+				let feature = null;
+				if (a && a.properties) feature = a;
+				else if (a && a.feature && a.feature.properties) feature = a.feature;
+				else if (b && b.properties) feature = b;
+				else if (b && b.feature && b.feature.properties) feature = b.feature;
+				if (feature) { selected = feature.properties; showDetail = true; }
 			});
 			loca.add(layer);
 			layers.push(layer);
@@ -158,7 +163,7 @@
 <div class="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
 	{#each BANDS as band}
 		<span class="inline-flex items-center gap-1">
-			<span class="h-2.5 w-2.5 rounded-full" style="background:{band.color}"></span>{band.label}
+			<span class="h-2.5 w-2.5 rounded-full" style:background={band.color}></span>{band.label}
 		</span>
 	{/each}
 </div>
