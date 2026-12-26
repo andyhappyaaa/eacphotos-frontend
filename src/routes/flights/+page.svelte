@@ -5,14 +5,12 @@
 	import { flightsQuery, setConfirmHandler } from '$lib/flights';
 	import { t } from '$lib/stores/i18n';
 	import { isLoggedIn, isReviewer, waitForAuth } from '$lib/stores/auth';
-	import FlightMap from '$lib/components/FlightMap.svelte';
 	import FlightDetail from '$lib/components/FlightDetail.svelte';
 	import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
-	import Turnstile from '$lib/components/Turnstile.svelte';
 	import { openLoginPopup } from '$lib/popup-login';
 
-	let activeTab = $state('map');
+	let activeTab = $state('list');
 	let loading = $state(false);
 	let error = $state('');
 	/** @type {Array<Record<string, any>>} */
@@ -32,8 +30,6 @@
 	let confirmInfo = $state(null); // { cost, platformRemaining, resolve }
 	let platformQueryRemaining = $state(null);
 	let platformQueryFreeRemaining = $state(null);
-	let mapToken = $state('');
-	let showMapCaptcha = $state(false);
 
 	// 详情弹窗
 	let detailFlight = $state(null);
@@ -47,7 +43,6 @@
 	let trackTimer = null;
 
 	const tabs = [
-		{ id: 'map', key: 'flights.tab.map' },
 		{ id: 'list', key: 'flights.tab.list' },
 		{ id: 'delays', key: 'flights.tab.delays' },
 		{ id: 'info', key: 'flights.tab.info' },
@@ -66,25 +61,10 @@
 	async function loadFlights() {
 		loading = true; error = '';
 		try {
-			let p = '/api/flights/flights?limit=100';
-			if (mapToken) p += '&cf_turnstile=' + encodeURIComponent(mapToken);
-			const d = await flightsQuery(p, { noRedirect: true });
+			const d = await flightsQuery('/api/flights/flights?limit=100', { noRedirect: true });
 			flights = unwrap(d);
 		} catch (e) { if (!e?.cancelled) error = e instanceof Error ? e.message : 'failed'; }
-		finally { loading = false; mapToken = ''; }
-	}
-
-	function ensureMap() {
-		if (loggedIn()) { showMapCaptcha = false; loadFlights(); return; }
-		if (!mapToken) { showMapCaptcha = true; return; }
-		showMapCaptcha = false;
-		loadFlights();
-	}
-
-	function onCaptchaSuccess(tk) {
-		mapToken = tk;
-		showMapCaptcha = false;
-		loadFlights();
+		finally { loading = false; }
 	}
 
 	async function loadDelays() {
@@ -120,11 +100,10 @@
 
 	/** @param {string} id */
 	function switchTab(id) {
-		if (id !== 'map' && !loggedIn()) { showLogin = true; return; }
+		if (!loggedIn()) { showLogin = true; return; }
 		activeTab = id;
 		error = '';
-		if (id === 'map') ensureMap();
-		else if (id === 'list') loadFlights();
+		if (id === 'list') loadFlights();
 		else if (id === 'delays') loadDelays();
 	}
 
@@ -183,7 +162,7 @@
 		}));
 		await waitForAuth();
 		loadTracked();
-		ensureMap();
+		if (loggedIn()) loadFlights(); else showLogin = true;
 		loadQueryQuota();
 	});
 
@@ -221,20 +200,8 @@
 	{:else if error}
 		<div class="py-16 text-center text-destructive">{$t('flights.error')}：{error}</div>
 	{:else}
-		<!-- 航班地图 -->
-		{#if activeTab === 'map'}
-			{#if showMapCaptcha}
-				<div class="mx-auto max-w-md rounded-xl border p-6">
-					<p class="mb-3 text-center text-sm text-muted-foreground">查看航班地图需完成人机验证</p>
-					<Turnstile onSuccess={onCaptchaSuccess} />
-				</div>
-			{:else}
-				<FlightMap flights={flights} />
-				<div class="mt-3 text-center text-xs text-muted-foreground">{$t('flights.live')} · {flights.length} 架</div>
-			{/if}
-
 		<!-- 航班列表 -->
-		{:else if activeTab === 'list'}
+		{#if activeTab === 'list'}
 			<div class="mb-4">
 				<input type="text" bind:value={listSearch} placeholder="搜索航班号 / 机场 / 注册号…" class="h-9 w-full max-w-sm rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
 			</div>
