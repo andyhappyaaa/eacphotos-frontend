@@ -1,15 +1,13 @@
 <script>
-	import { onDestroy } from 'svelte';
 	import { api } from '$lib/api';
 	import { flightsQuery } from '$lib/flights';
 	import { lang } from '$lib/stores/i18n';
 	import { isLoggedIn } from '$lib/stores/auth';
-	import { loadAmapScript } from '$lib/amap';
 	import { Button } from '$lib/components/ui/button';
 	import { openLoginPopup } from '$lib/popup-login';
 
-	/** @type {{ flight?: Record<string, any> | null }} */
-	let { flight = null } = $props();
+	/** @type {{ flight?: Record<string, any> | null, preloadedInfo?: any, showDetailLink?: boolean }} */
+	let { flight = null, preloadedInfo = null, showDetailLink = true } = $props();
 
 	let info = $state(null);
 	let loading = $state(false);
@@ -82,11 +80,16 @@
 	async function load() {
 		const q = buildQuery(flight);
 		if (!q || !$isLoggedIn) { loading = false; return; }
-		loading = true; error = ''; info = null; photos = [];
+		loading = true; error = ''; photos = [];
 		try {
-			const d = await flightsQuery(`/api/flights/info?${q}`, { noRedirect: true });
-			info = d;
-			const reg = d?.aircraft?.reg_number || d?.flight?.reg_number || flight?.reg_number;
+			if (preloadedInfo) {
+				info = preloadedInfo;
+			} else {
+				info = null;
+				const d = await flightsQuery(`/api/flights/info?${q}`, { noRedirect: true });
+				info = d;
+			}
+			const reg = info?.aircraft?.reg_number || info?.flight?.reg_number || flight?.reg_number;
 			if (reg) {
 				try {
 					const pr = await api(`/api/photos/search?registration=${encodeURIComponent(reg)}&limit=6`, { bypassSession: true, noRedirect: true });
@@ -98,34 +101,13 @@
 		finally { loading = false; }
 	}
 
-	// flight 变化时重新加载（地图点飞机 / 列表点行 / 信息页查询）
-	$effect(() => { flight; load(); });
+	// flight / 预加载数据变化时重新加载
+	$effect(() => { flight; preloadedInfo; load(); });
 
-	// ── 航线地图（起降机场连线，info 就绪后渲染） ──
-	let routeEl = $state(null);
-	let routeMap = $state(null);
-	$effect(() => {
-		info; routeEl;
-		if (typeof window === 'undefined' || !routeEl || !info) return;
-		const dep = info.dep_airport; const arr = info.arr_airport;
-		const pts = [];
-		if (dep?.lat && dep?.lng) pts.push([Number(dep.lng), Number(dep.lat)]);
-		if (arr?.lat && arr?.lng) pts.push([Number(arr.lng), Number(arr.lat)]);
-		if (pts.length < 2) return;
-		if (routeMap) { try { routeMap.destroy?.(); } catch {} routeMap = null; }
-		(async () => {
-			try {
-				await loadAmapScript();
-				await new Promise((r) => setTimeout(r, 0));
-				if (!routeEl) return;
-				const m = new window.AMap.Map(routeEl, { zoom: 3, center: [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2], viewMode: '2D' });
-				m.add(new window.AMap.Polyline({ path: pts, strokeColor: '#3b82f6', strokeWeight: 3, strokeOpacity: 0.8 }));
-				pts.forEach((p, i) => m.add(new window.AMap.Marker({ position: p, content: `<div style="width:8px;height:8px;border-radius:50%;background:${i === 0 ? '#22c55e' : '#ef4444'}"></div>`, offset: new window.AMap.Pixel(-4, -4) })));
-				routeMap = m;
-			} catch { routeMap = null; }
-		})();
-	});
-	onDestroy(() => { try { routeMap?.destroy?.(); } catch {} routeMap = null; });
+	function detailHref(f) {
+		const q = buildQuery(f);
+		return q ? '/flights/detail?' + q : null;
+	}
 </script>
 
 {#if !$isLoggedIn}
@@ -204,7 +186,12 @@
 			</div>
 		{/if}
 
-		<!-- 航线地图 -->
-		<div bind:this={routeEl} class="h-40 w-full overflow-hidden rounded-lg border"></div>
+		<!-- 查看完整详情页 -->
+		{#if showDetailLink}
+			{@const href = detailHref(f)}
+			{#if href}
+				<a href={href} class="block rounded-lg border px-3 py-2 text-center text-sm text-primary hover:bg-muted">查看完整详情页 →</a>
+			{/if}
+		{/if}
 	</div>
 {/if}
